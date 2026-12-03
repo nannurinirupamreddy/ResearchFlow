@@ -16,6 +16,37 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install test dependencies
-        run: pip install pytest pypdf
+        run: pip install pytest pypdf rank_bm25 scikit-learn numpy
       - name: Run tests (offline, no API keys)
         run: pytest -q tests
+
+  retrieval-eval:
+    name: Retrieval eval (BM25, Elasticsearch, reranker)
+    runs-on: ubuntu-latest
+    services:
+      elasticsearch:
+        image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+        env:
+          discovery.type: single-node
+          xpack.security.enabled: "false"
+          ES_JAVA_OPTS: -Xms512m -Xmx512m
+        ports:
+          - 9200:9200
+        options: >-
+          --health-cmd "curl -fs http://localhost:9200/_cluster/health"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install eval dependencies
+        run: pip install langchain-community langchain-text-splitters pypdf rank_bm25 scikit-learn numpy "elasticsearch>=8,<9"
+      - name: BM25 vs Elasticsearch on the 32 labeled questions
+        env:
+          ELASTICSEARCH_URL: http://localhost:9200
+        run: python eval/evaluate.py --bm25 --elastic
+      - name: Learning-to-rank reranker (leave-one-question-out)
+        run: python eval/rerank.py

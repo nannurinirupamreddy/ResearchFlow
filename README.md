@@ -238,6 +238,32 @@ and reports Recall@1, Recall@4, MRR, and median retrieval time, plus every quest
 ```bash
 python eval/evaluate.py          # all three (needs GOOGLE_API_KEY in .env)
 python eval/evaluate.py --bm25   # keyword baseline only, no API key
+python eval/evaluate.py --bm25 --elastic   # adds Elasticsearch (English analyzer); needs ELASTICSEARCH_URL
+```
+
+GitHub Actions starts an Elasticsearch 8 server and runs the keyword and Elasticsearch comparison on every push.
+
+## Learning-to-Rank Reranker
+
+`eval/rerank.py` trains a logistic-regression reranker over BM25's top 10 using 7 features (BM25 score,
+relative score and rank, content-word and rare-word coverage, word-pair overlap, and chunk length),
+plus the Gemini embedding rank with `--dense`. It is scored with leave-one-question-out cross-validation,
+so every question is ranked by a model that never saw it.
+
+Result with keyword features only:
+
+| Method | Recall@1 | Recall@4 | MRR |
+|---|---|---|---|
+| BM25 | 78.1% | 96.9% | 0.865 |
+| Reranker (cross-validated) | 78.1% | 96.9% | 0.870 |
+
+The reranker matches BM25 almost exactly: features built from word overlap carry the same signal BM25
+already uses. The features were not tuned against this result, since with 32 questions that would
+only fit the test set. A real gain needs semantic signal, which `--dense` adds.
+
+```bash
+python eval/rerank.py            # keyword features, no API key
+python eval/rerank.py --dense    # adds embedding rank (needs GOOGLE_API_KEY)
 ```
 
 

@@ -19,6 +19,7 @@ Metrics:
 Run from the repo root:
   python eval/evaluate.py            # all three (needs GOOGLE_API_KEY in .env)
   python eval/evaluate.py --bm25     # keyword baseline only, no key needed
+  python eval/evaluate.py --bm25 --elastic   # also Elasticsearch (needs a server, see CI)
 """
 
 import json
@@ -80,6 +81,30 @@ class Dense:
         return [h.metadata["chunk_id"] for h in hits]
 
 
+class Elastic:
+    """Elasticsearch's BM25 with its English analyzer (stemming and stopwords), as a fourth retriever."""
+
+    INDEX = "researchflow-eval"
+
+    def __init__(self, chunks):
+        from elasticsearch import Elasticsearch, helpers
+
+        self.es = Elasticsearch(os.environ.get("ELASTICSEARCH_URL", "http://localhost:9200"))
+        self.es.options(ignore_status=404).indices.delete(index=self.INDEX)
+        self.es.indices.create(
+            index=self.INDEX, mappings={"properties": {"text": {"type": "text", "analyzer": "english"}}}
+        )
+        helpers.bulk(
+            self.es,
+            ({"_index": self.INDEX, "_id": str(i), "text": c.page_content} for i, c in enumerate(chunks)),
+            refresh=True,
+        )
+
+    def rank(self, query):
+        result = self.es.search(index=self.INDEX, query={"match": {"text": query}}, size=DEPTH)
+        return [int(hit["_id"]) for hit in result["hits"]["hits"]]
+
+
 class Hybrid:
     def __init__(self, bm25, dense):
         self.bm25, self.dense = bm25, dense
@@ -101,7 +126,7 @@ def evaluate(name, retriever, chunks, questions):
         ranking = retriever.rank(item["q"])
         times.append((time.perf_counter() - start) * 1000)
         found = [page_of(chunks[i]) in relevant for i in ranking]
-        hit1 += found[0]
+        hit1 += bool(found) and found[0]
         hitk += any(found[:K])
         first = found.index(True) + 1 if True in found else None
         reciprocal_ranks.append(1 / first if first else 0)
@@ -121,6 +146,8 @@ def main():
 
     bm25 = BM25(chunks)
     results = {"bm25": evaluate("bm25", bm25, chunks, questions)}
+    if "--elastic" in sys.argv:
+        results["elastic"] = evaluate("elastic", Elastic(chunks), chunks, questions)
     if "--bm25" not in sys.argv:
         dense = Dense(chunks)
         results["dense"] = evaluate("dense", dense, chunks, questions)

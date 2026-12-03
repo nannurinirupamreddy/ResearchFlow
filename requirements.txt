@@ -12,3 +12,6 @@ langchain_text_splitters
 rank_bm25
 langchain-openai
 pytest
+scikit-learn
+numpy
+elasticsearch>=8,<9
