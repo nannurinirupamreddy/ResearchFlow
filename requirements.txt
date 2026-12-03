@@ -10,3 +10,5 @@ langchain-chroma
 tavily-python
 langchain_text_splitters
 rank_bm25
+langchain-openai
+pytest

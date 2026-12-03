@@ -240,3 +240,29 @@ python eval/evaluate.py          # all three (needs GOOGLE_API_KEY in .env)
 python eval/evaluate.py --bm25   # keyword baseline only, no API key
 ```
 
+
+## LLM Comparison
+
+`eval/compare_llms.py` answers the same 32 questions with each model and scores the answers, so choosing
+a model is a measured decision instead of a guess. Every model receives the exact same top-4 retrieved
+passages for a question, so the only thing that changes between runs is the model.
+
+Each question in `eval/questions.json` has an answer key (`facts`) written from the labeled pages. An answer
+counts as correct only if it contains every fact. For each model the script reports:
+
+- **Correct**: answers containing every fact in the key
+- **Cites right page**: answers citing at least one page labeled as answering the question
+- **Median latency**: seconds per answer
+- **Cost per answer**: from token usage and `eval/prices.json` (update the prices there when they change)
+
+and lists every question each model got wrong, with the fact it left out.
+
+```bash
+python eval/compare_llms.py                       # Gemini 2.5 Flash vs GPT-5 mini (needs GOOGLE_API_KEY and OPENAI_API_KEY)
+python eval/compare_llms.py --models google_genai:gemini-2.5-flash openai:gpt-5-mini --out eval/llm_comparison.md
+python eval/compare_llms.py --retriever bm25      # fix retrieval to keyword search
+```
+
+The scoring rules are covered by offline tests that run in GitHub Actions on every push (`pytest tests`),
+including checks that every fact in the answer key actually appears on its labeled page and that
+non-answers like "I don't know" never count as correct.
