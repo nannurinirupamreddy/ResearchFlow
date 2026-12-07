@@ -224,6 +224,8 @@ The project also demonstrated the difference between directly prompting an LLM a
 
 ## Retrieval Evaluation
 
+Write-up of the results and what they taught me: [Choosing a retriever for ResearchFlow](docs/choosing-retrieval.md).
+
 `eval/evaluate.py` measures how often retrieval finds the page that actually answers a question.
 `eval/questions.json` holds 32 hand-written questions, each labeled with the PDF page(s) that answer it
 and worded differently from the source text. It compares three retrievers over the same
