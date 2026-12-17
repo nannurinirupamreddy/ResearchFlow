@@ -15,3 +15,7 @@ pytest
 scikit-learn
 numpy
 elasticsearch>=8,<9
+fastapi
+uvicorn
+python-multipart
+reportlab

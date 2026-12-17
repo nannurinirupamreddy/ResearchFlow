@@ -15,6 +15,49 @@ Instead of relying only on an LLM's existing knowledge, ResearchFlow retrieves r
 - Allow an AI agent to decide when document retrieval is necessary
 - Maintain short-term conversational state using LangGraph memory
 - Preserve source and page metadata for grounded responses
+- Serve it all through a FastAPI back end and a React + TypeScript web app
+
+## Web app and API
+
+![ResearchFlow UI](docs/researchflow-ui.png)
+
+ResearchFlow now runs as a web app. A FastAPI back end (`api/`) sits in front of the document library, and a React + TypeScript front end (`web/`) uses TanStack Query.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /documents` | PDFs in the library, with page and chunk counts |
+| `POST /documents` | upload a PDF; it is checked, chunked and indexed right away |
+| `POST /search` | BM25 search; returns passages with file and page |
+| `POST /ask` | a question in a thread; answered by the LangGraph agent with memory when `GOOGLE_API_KEY` is set, otherwise by the best cited passages |
+
+**Search uses BM25**, the retriever the eval picked. The API uses the same 1,000-character chunks as the eval, so it serves exactly what was measured. A test checks that the API still gets **31 of 32** labeled questions right (96.9% Recall@4). BM25 also needs no API key, so search works offline.
+
+**Answers drop weak matches.** On the 32 labeled questions, every relevant passage scored at least 42% of the top score, so `/ask` keeps only passages at or above 35% of it. A test checks that this removes noise (a one-page upload now gets one citation instead of three unrelated ones) and still cites a correct page for 31 of 32 questions.
+
+**Upload safety:**
+- Only real PDFs are accepted: the `.pdf` name and the `%PDF-` header are both checked.
+- Files are capped at 20 MB, and a PDF with no extractable text is rejected.
+- File names are stripped to their base name and safe characters, so `../../x.pdf` can't be written outside the library.
+- Duplicates get a 409.
+- Keys live in `.env` (see `.env.example`) and never in code.
+
+**Speed:** `scripts/loadtest.py` sent 1,000 search requests (the 32 eval questions, cycled) from 8 concurrent clients against uvicorn. Over 3 runs, p50 was **5.8–6.4 ms** and p95 **8.4–10.4 ms**, at about 1,150–1,320 requests a second, with every request returning 200. Those are local numbers for this 85-chunk library.
+
+**Tests:** 20 API tests plus 6 Vitest tests. They cover:
+- search matching the eval
+- uploading and then finding a passage on the right page
+- bad uploads (wrong type, fake PDF, unreadable, no text, duplicate, oversized)
+- path traversal
+- input limits
+- thread IDs
+
+I broke the upload and search code 7 ways on purpose (no path stripping, no PDF check, no size cap, overwriting allowed, text-less PDFs accepted, 0-based pages, no `k` limit). The tests catch all 7. I also checked the UI end to end in headless Chrome: list, reject a `.txt`, upload a PDF, and ask two questions with cited pages. There were no console errors.
+
+```bash
+pip install -r requirements.txt
+uvicorn api.main:app --port 8001
+cd web && npm install && VITE_API_URL=http://localhost:8001 npm run dev
+```
 
 ## Tech Stack
 

@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install test dependencies
-        run: pip install pytest pypdf rank_bm25 scikit-learn numpy
+        run: pip install pytest pypdf rank_bm25 scikit-learn numpy fastapi httpx python-multipart python-dotenv langchain-text-splitters reportlab
       - name: Run tests (offline, no API keys)
         run: pytest -q tests
 
@@ -50,3 +50,18 @@ jobs:
         run: python eval/evaluate.py --bm25 --elastic
       - name: Learning-to-rank reranker (leave-one-question-out)
         run: python eval/rerank.py
+
+  web:
+    name: Web UI (Vitest + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
