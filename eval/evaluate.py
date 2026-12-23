@@ -36,6 +36,7 @@ from rank_bm25 import BM25Okapi
 K = 4          # what the app retrieves today
 DEPTH = 10     # how deep we look for MRR and for fusing rankings
 RRF_K = 60     # standard reciprocal rank fusion constant
+EMBED_PAUSE = 0.7  # seconds between embedding calls; keeps Gemini's free tier under 100 requests/min
 
 
 def load_chunks():
@@ -76,9 +77,24 @@ class Dense:
             collection_name="eval",
         )
 
+        self.cache = {}
+
     def rank(self, query):
-        hits = self.store.similarity_search(query, k=DEPTH)
-        return [h.metadata["chunk_id"] for h in hits]
+        # Each query is embedded once; hybrid reuses the same ranking instead of calling the API again.
+        if query not in self.cache:
+            hits = self._search(query)
+            self.cache[query] = [h.metadata["chunk_id"] for h in hits]
+        return self.cache[query]
+
+    def _search(self, query, attempts=4):
+        for attempt in range(attempts):
+            try:
+                return self.store.similarity_search(query, k=DEPTH)
+            except Exception as e:  # free-tier 429s: wait out the window and retry
+                if "RESOURCE_EXHAUSTED" not in str(e) or attempt == attempts - 1:
+                    raise
+                print(f"  rate limited, waiting 60 s (retry {attempt + 1}/{attempts - 1})", file=sys.stderr)
+                time.sleep(60)
 
 
 class Elastic:
@@ -125,6 +141,8 @@ def evaluate(name, retriever, chunks, questions):
         start = time.perf_counter()
         ranking = retriever.rank(item["q"])
         times.append((time.perf_counter() - start) * 1000)
+        if isinstance(retriever, Dense):
+            time.sleep(EMBED_PAUSE)  # outside the timed section, so ms/query stays honest
         found = [page_of(chunks[i]) in relevant for i in ranking]
         hit1 += bool(found) and found[0]
         hitk += any(found[:K])
