@@ -58,12 +58,14 @@ def ask_with_retry(call, system, user, attempts=3):
             time.sleep(2 ** attempt * 5)
 
 
-def run_comparison(questions, contexts, models, prices):
+def run_comparison(questions, contexts, models, prices, pause=0.0):
     """models: {name: call(system, user) -> (text, input_tokens, output_tokens)}"""
     results = {}
     for name, call in models.items():
         rows = []
-        for item, context in zip(questions, contexts):
+        for n, (item, context) in enumerate(zip(questions, contexts), 1):
+            if pause and n > 1:
+                time.sleep(pause)  # pacing for free-tier rate limits, outside the timed section
             start = time.perf_counter()
             try:
                 text, tokens_in, tokens_out = ask_with_retry(call, SYSTEM_PROMPT, user_message(item["q"], context))
@@ -72,6 +74,8 @@ def run_comparison(questions, contexts, models, prices):
                 text, tokens_in, tokens_out, error = "", 0, 0, f"{type(exc).__name__}: {exc}"
             seconds = time.perf_counter() - start
             missing = missing_facts(text, item["facts"])
+            mark = "error" if error else ("ok" if not missing else "missed a fact")
+            print(f"  {name} {n}/{len(questions)}  {seconds:5.1f} s  {mark}", file=sys.stderr, flush=True)
             rows.append({
                 "q": item["q"],
                 "answer": text,
@@ -126,7 +130,7 @@ def langchain_model(spec):
 
     def call(system, user):
         reply = llm.invoke([("system", system), ("user", user)])
-        text = reply.text() if callable(reply.text) else reply.text
+        text = reply.text if isinstance(reply.text, str) else str(reply.text)
         usage = reply.usage_metadata or {}
         return text, usage.get("input_tokens", 0), usage.get("output_tokens", 0)
 
@@ -151,6 +155,8 @@ def main():
     parser.add_argument("--models", nargs="+", default=DEFAULT_MODELS)
     parser.add_argument("--retriever", choices=["bm25", "dense", "hybrid"], default="hybrid")
     parser.add_argument("--out", help="also write the report (markdown) and raw answers (.json) here")
+    parser.add_argument("--pause", type=float, default=0.0,
+                        help="seconds to wait between calls (e.g. 7 for Gemini's free tier); not counted in latency")
     args = parser.parse_args()
 
     from dotenv import load_dotenv
@@ -159,7 +165,7 @@ def main():
     questions = json.load(open("eval/questions.json"))
     prices = json.load(open("eval/prices.json"))
     contexts = retrieve_contexts(questions, args.retriever)
-    results = run_comparison(questions, contexts, {m: langchain_model(m) for m in args.models}, prices)
+    results = run_comparison(questions, contexts, {m: langchain_model(m) for m in args.models}, prices, args.pause)
     report = format_report(results, len(questions), args.retriever)
     print(report)
     if args.out:
