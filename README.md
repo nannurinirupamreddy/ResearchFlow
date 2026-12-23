@@ -334,6 +334,17 @@ python eval/compare_llms.py --models google_genai:gemini-2.5-flash openai:gpt-5-
 python eval/compare_llms.py --retriever bm25      # fix retrieval to keyword search
 ```
 
+Latest run (Dec 23, 2026, BM25 retrieval, full output in `eval/llm_comparison.md`):
+
+| Model | Correct | Cites right page | Median latency | Cost per answer |
+|---|---|---|---|---|
+| Gemini 2.5 Flash | 29/32 (91%) | 29/32 | 0.93 s | $0.00040 |
+| Gemini 3.5 Flash-Lite | 29/32 (91%) | 30/32 | 1.02 s | $0.00041 |
+
+The two models missed the same 3 questions, so those misses point at the retrieved passages or the answer key,
+not at the model. Flash-Lite is the "smaller" model but costs the same per token today, so it gives no savings here.
+(Gemini 2.5 Flash-Lite is no longer offered to new API keys, so 3.5 Flash-Lite stands in for it.)
+
 The scoring rules are covered by offline tests that run in GitHub Actions on every push (`pytest tests`),
 including checks that every fact in the answer key actually appears on its labeled page and that
 non-answers like "I don't know" never count as correct.
