@@ -275,7 +275,7 @@ and worded differently from the source text. It compares three retrievers over t
 1,000-character chunks the app uses:
 
 - **bm25**: keyword search
-- **dense**: Gemini embeddings (what the app uses today)
+- **dense**: Gemini embeddings stored in Chroma
 - **hybrid**: both, merged with reciprocal rank fusion
 
 and reports Recall@1, Recall@4, MRR, and median retrieval time, plus every question each retriever missed.
@@ -299,8 +299,8 @@ Result with keyword features only:
 
 | Method | Recall@1 | Recall@4 | MRR |
 |---|---|---|---|
-| BM25 | 78.1% | 96.9% | 0.865 |
-| Reranker (cross-validated) | 78.1% | 96.9% | 0.870 |
+| BM25 | 81.2% | 96.9% | 0.880 |
+| Reranker (cross-validated) | 81.2% | 96.9% | 0.885 |
 
 The reranker matches BM25 almost exactly: features built from word overlap carry the same signal BM25
 already uses. The features were not tuned against this result, since with 32 questions that would
